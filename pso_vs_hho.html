@@ -1,0 +1,1696 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PSO vs. HHO — Interactive Optimization Lab</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slate: {
+              850: '#151e2e',
+              925: '#0c1322',
+              950: '#070b14',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #070b14;
+      color: #e2e8f0;
+      font-family: 'Inter', sans-serif;
+    }
+    /* Custom range sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #1e293b;
+      height: 6px;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      border: 2px solid #0f172a;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    .canvas-container {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      max-height: 460px;
+    }
+    canvas.sim-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      border-radius: 0.75rem;
+      cursor: crosshair;
+    }
+    .tooltip-box {
+      position: absolute;
+      pointer-events: none;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      backdrop-filter: blur(6px);
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: #f8fafc;
+      z-index: 20;
+      white-space: nowrap;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+      opacity: 0;
+      transition: opacity 0.1s ease;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- Top Navigation / Header -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
+    <div class="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-rose-500 flex items-center justify-center shadow-lg shadow-sky-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">
+            PSO <span class="text-slate-500 font-normal">vs.</span> HHO <span class="hidden sm:inline text-sky-400 font-medium">— Interactive Optimization Lab</span>
+          </h1>
+          <p class="text-xs text-slate-400">Nature-Inspired Computing • Real-Time 2D Landscape &amp; Convergence Comparison</p>
+        </div>
+      </div>
+
+      <!-- Primary Playback Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnPlayPause" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm transition shadow-md shadow-sky-500/20">
+          <svg id="iconPlay" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          <svg id="iconPause" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+          <span id="txtPlayPause">Play</span>
+        </button>
+
+        <button id="btnStep" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium text-sm transition" title="Advance by 1 iteration">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 4l10 8-10 8V4zm14 1v14"/></svg>
+          Step +1
+        </button>
+
+        <button id="btnReset" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-medium text-sm transition" title="Reset with new random seed">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          Reset
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-[1440px] mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+    <!-- Benchmark Selector + Formula Bar -->
+    <section class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400 mr-1">Benchmark:</span>
+        <div id="benchmarkButtons" class="flex flex-wrap gap-1.5">
+          <!-- Populated via JS -->
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-3 text-xs font-mono bg-slate-950/70 border border-slate-800 rounded-xl px-3.5 py-2">
+        <span id="benchFormula" class="text-sky-300">f(x,y) = x² + y²</span>
+        <span class="text-slate-600">|</span>
+        <span id="benchBounds" class="text-slate-400">Bounds: [-10, 10]</span>
+        <span class="text-slate-600">|</span>
+        <span id="benchOptimum" class="text-emerald-400">Optimum: (0, 0) = 0</span>
+      </div>
+    </section>
+
+    <!-- Live KPI Comparison Strip -->
+    <section class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      <!-- Iteration -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-xs font-medium text-slate-400 flex items-center justify-between">
+          <span>Iteration</span>
+          <span id="kpiProgressPct" class="font-mono text-sky-400">0%</span>
+        </div>
+        <div class="mt-1 flex items-baseline gap-1.5">
+          <span id="kpiIter" class="text-2xl font-bold font-mono text-white">0</span>
+          <span id="kpiMaxIter" class="text-sm font-mono text-slate-500">/ 200</span>
+        </div>
+        <div class="mt-2 h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
+          <div id="kpiIterBar" class="h-full bg-sky-500 transition-all duration-75" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- PSO Best Fitness -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-xs font-medium text-sky-400 flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+          PSO Best Fitness
+        </div>
+        <div id="kpiPsoBest" class="mt-1 text-xl sm:text-2xl font-bold font-mono text-white truncate">—</div>
+        <div class="mt-1 text-[11px] font-mono text-slate-400">
+          Diversity: <span id="kpiPsoDiv" class="text-slate-300">—</span>
+        </div>
+      </div>
+
+      <!-- HHO Best Fitness -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-xs font-medium text-rose-400 flex items-center gap-1.5">
+          <span class="w-2 h-2 rounded-full bg-rose-400"></span>
+          HHO Best Fitness
+        </div>
+        <div id="kpiHhoBest" class="mt-1 text-xl sm:text-2xl font-bold font-mono text-white truncate">—</div>
+        <div class="mt-1 text-[11px] font-mono text-slate-400">
+          Diversity: <span id="kpiHhoDiv" class="text-slate-300">—</span>
+        </div>
+      </div>
+
+      <!-- Current Leader -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between">
+        <div class="text-xs font-medium text-slate-400">Current Leader</div>
+        <div class="mt-1 flex items-center gap-2">
+          <span id="kpiLeaderBadge" class="inline-flex items-center px-2.5 py-1 rounded-lg text-sm font-bold bg-slate-800 text-slate-300">
+            Tie / Start
+          </span>
+        </div>
+        <div id="kpiLeaderGap" class="mt-1 text-[11px] font-mono text-slate-400 truncate">Waiting to start</div>
+      </div>
+
+      <!-- Live PSO Inertia & HHO Energy -->
+      <div class="col-span-2 lg:col-span-1 bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 flex flex-col justify-between">
+        <div class="flex items-center justify-between text-xs">
+          <span class="text-slate-400">PSO Inertia <span class="font-mono text-sky-400">w</span></span>
+          <span id="kpiPsoW" class="font-mono font-semibold text-white">0.900</span>
+        </div>
+        <div class="flex items-center justify-between text-xs mt-1.5">
+          <span class="text-slate-400">HHO Energy <span class="font-mono text-rose-400">E₁</span></span>
+          <span id="kpiHhoE1" class="font-mono font-semibold text-white">2.000</span>
+        </div>
+        <div class="mt-2 h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
+          <div id="kpiE1Bar" class="h-full bg-gradient-to-r from-cyan-400 via-amber-400 to-rose-500 transition-all duration-75" style="width: 100%"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Side-by-Side 2D Landscape Canvases -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <!-- LEFT: PSO Panel -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-3 rounded-full bg-sky-400 shadow-[0_0_10px_#38bdf8]"></span>
+            <h2 class="font-bold text-white text-base">Particle Swarm Optimization (PSO)</h2>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-400 border border-white"></span>Particle</span>
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-400/70"></span>pbest</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-yellow-300 ring-2 ring-yellow-300/40"></span>gbest</span>
+            <span class="flex items-center gap-1"><span class="text-emerald-400 font-bold">+</span>Optimum</span>
+          </div>
+        </div>
+
+        <div class="canvas-container mx-auto" id="psoContainer">
+          <canvas id="psoCanvas" class="sim-canvas border border-slate-800"></canvas>
+          <div id="psoTooltip" class="tooltip-box"></div>
+        </div>
+
+        <!-- PSO Footer Info -->
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 bg-slate-950/60 border border-slate-800/80 rounded-xl px-3 py-2">
+          <span>gbest pos: <span id="psoBestPos" class="font-mono text-sky-300">(—, —)</span></span>
+          <span class="font-mono text-[11px]">w: 0.9 → 0.4 | v_max: 20% range</span>
+        </div>
+      </div>
+
+      <!-- RIGHT: HHO Panel -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-3 rounded-full bg-rose-500 shadow-[0_0_10px_#f43f5e]"></span>
+            <h2 class="font-bold text-white text-base">Harris Hawks Optimization (HHO)</h2>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5 text-[11px] text-slate-300">
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>Explore</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>Soft Besiege</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-orange-500"></span>Hard Besiege</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>Lévy Dive</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-white ring-2 ring-rose-400"></span>Rabbit</span>
+          </div>
+        </div>
+
+        <div class="canvas-container mx-auto" id="hhoContainer">
+          <canvas id="hhoCanvas" class="sim-canvas border border-slate-800"></canvas>
+          <div id="hhoTooltip" class="tooltip-box"></div>
+        </div>
+
+        <!-- HHO Live Phase Distribution Bar -->
+        <div class="bg-slate-950/60 border border-slate-800/80 rounded-xl px-3 py-2 space-y-1.5">
+          <div class="flex items-center justify-between text-xs text-slate-400">
+            <span>Rabbit pos: <span id="hhoBestPos" class="font-mono text-rose-300">(—, —)</span></span>
+            <span id="hhoPhaseText" class="font-mono text-[11px] text-slate-300">Explore 100%</span>
+          </div>
+          <div class="h-2 w-full bg-slate-800 rounded-full overflow-hidden flex">
+            <div id="barExplore" class="h-full bg-cyan-400 transition-all duration-150" style="width: 100%" title="Exploration"></div>
+            <div id="barSoft" class="h-full bg-amber-400 transition-all duration-150" style="width: 0%" title="Soft Besiege"></div>
+            <div id="barHard" class="h-full bg-orange-500 transition-all duration-150" style="width: 0%" title="Hard Besiege"></div>
+            <div id="barLevy" class="h-full bg-rose-500 transition-all duration-150" style="width: 0%" title="Progressive Rapid Dives (Lévy)"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Controls & Live Convergence Chart Row -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <!-- Simulation Controls (5 cols) -->
+      <div class="lg:col-span-5 bg-slate-900/80 border border-slate-800 rounded-2xl p-4 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+          <h3 class="font-semibold text-white text-sm uppercase tracking-wider">Simulation Controls</h3>
+          <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+            <input type="checkbox" id="chkFairStart" checked class="w-4 h-4 rounded accent-sky-500 cursor-pointer">
+            <span class="text-xs font-medium text-emerald-400">Fair Start (Identical Init)</span>
+          </label>
+        </div>
+
+        <!-- Sliders -->
+        <div class="space-y-3.5">
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Simulation Speed</span>
+              <span id="valSpeed" class="font-mono text-sky-400">15 iter/sec</span>
+            </div>
+            <input type="range" id="sldSpeed" min="1" max="60" value="15" class="w-full">
+          </div>
+
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-300">Population (N)</span>
+                <span id="valPop" class="font-mono text-sky-400">30</span>
+              </div>
+              <input type="range" id="sldPop" min="10" max="80" step="2" value="30" class="w-full">
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-300">Max Iterations (T)</span>
+                <span id="valMaxIter" class="font-mono text-sky-400">200</span>
+              </div>
+              <input type="range" id="sldMaxIter" min="50" max="500" step="10" value="200" class="w-full">
+            </div>
+          </div>
+
+          <!-- PSO Parameters -->
+          <div class="pt-2 border-t border-slate-800/80 grid grid-cols-2 gap-4">
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-400">PSO Cognitive (c₁)</span>
+                <span id="valC1" class="font-mono text-sky-300">2.0</span>
+              </div>
+              <input type="range" id="sldC1" min="0.5" max="3.0" step="0.1" value="2.0" class="w-full">
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-400">PSO Social (c₂)</span>
+                <span id="valC2" class="font-mono text-sky-300">2.0</span>
+              </div>
+              <input type="range" id="sldC2" min="0.5" max="3.0" step="0.1" value="2.0" class="w-full">
+            </div>
+          </div>
+        </div>
+
+        <!-- Visual Toggles -->
+        <div class="pt-2 border-t border-slate-800/80 flex flex-wrap gap-4">
+          <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+            <input type="checkbox" id="chkVelocity" checked class="w-4 h-4 rounded accent-sky-500 cursor-pointer">
+            <span class="text-xs text-slate-300">PSO Velocity Vectors</span>
+          </label>
+          <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+            <input type="checkbox" id="chkTrails" checked class="w-4 h-4 rounded accent-sky-500 cursor-pointer">
+            <span class="text-xs text-slate-300">Agent Trails</span>
+          </label>
+          <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+            <input type="checkbox" id="chkPbest" class="w-4 h-4 rounded accent-sky-500 cursor-pointer">
+            <span class="text-xs text-slate-300">Show PSO pbest</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Live Convergence Curve (7 cols) -->
+      <div class="lg:col-span-7 bg-slate-900/80 border border-slate-800 rounded-2xl p-4 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 class="font-semibold text-white text-sm uppercase tracking-wider">Real-Time Convergence Curve (Log Scale)</h3>
+            <p class="text-xs text-slate-400">Best fitness value log₁₀(f) vs. Iteration</p>
+          </div>
+          <div class="flex items-center gap-4 text-xs">
+            <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 bg-sky-400 inline-block"></span><span class="text-sky-300 font-medium">PSO</span></span>
+            <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 bg-rose-500 inline-block"></span><span class="text-rose-400 font-medium">HHO</span></span>
+          </div>
+        </div>
+        <div class="relative flex-1 min-h-[230px] w-full">
+          <canvas id="convergenceCanvas" class="w-full h-full block rounded-xl bg-slate-950/70 border border-slate-800"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- 30-Trial Statistical Benchmark Section -->
+    <section class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h3 class="font-bold text-white text-base">Statistical Benchmark Suite (30 Independent Trials)</h3>
+          <p class="text-xs text-slate-400">Runs 30 fresh trials on the currently selected benchmark function with identical population size (N) and iterations (T).</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <!-- Dimension Toggle -->
+          <div class="inline-flex rounded-lg bg-slate-950 p-1 border border-slate-800 text-xs font-medium">
+            <button id="btnDim2" class="px-3 py-1 rounded-md bg-sky-500 text-slate-950 font-semibold transition">2D</button>
+            <button id="btnDim30" class="px-3 py-1 rounded-md text-slate-400 hover:text-white transition">30D</button>
+          </div>
+
+          <button id="btnRunStats" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition shadow-md shadow-emerald-500/20 disabled:opacity-50 disabled:cursor-not-allowed">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z"/></svg>
+            <span id="txtRunStats">Run 30-Trial Benchmark</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Progress Bar (hidden unless running) -->
+      <div id="statsProgressWrap" class="hidden space-y-1">
+        <div class="flex justify-between text-xs font-mono text-slate-400">
+          <span id="statsStatusText">Running trial 1 / 30...</span>
+          <span id="statsProgressPct">0%</span>
+        </div>
+        <div class="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
+          <div id="statsProgressBar" class="h-full bg-emerald-400 transition-all duration-100" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Results Table -->
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="border-b border-slate-800 text-xs uppercase tracking-wider text-slate-400">
+              <th class="py-2.5 px-3">Algorithm</th>
+              <th class="py-2.5 px-3">Best Fitness</th>
+              <th class="py-2.5 px-3">Mean Fitness</th>
+              <th class="py-2.5 px-3">Worst Fitness</th>
+              <th class="py-2.5 px-3">Std Dev</th>
+              <th class="py-2.5 px-3">Avg Runtime (ms)</th>
+            </tr>
+          </thead>
+          <tbody id="statsTableBody" class="font-mono text-xs sm:text-sm divide-y divide-slate-800/70">
+            <tr>
+              <td colspan="6" class="py-6 text-center text-slate-500 font-sans">
+                Click <strong class="text-slate-300">Run 30-Trial Benchmark</strong> above to generate statistical metrics for the selected function.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. BENCHMARK FUNCTIONS (Support arbitrary dimension D)
+    // =========================================================================
+    const BENCHMARKS = {
+      sphere: {
+        name: "Sphere",
+        formula: "f(x,y) = x² + y²",
+        lb: -10,
+        ub: 10,
+        optPos: [0, 0],
+        optVal: 0,
+        fn: (x) => {
+          let s = 0;
+          for (let i = 0; i < x.length; i++) s += x[i] * x[i];
+          return s;
+        }
+      },
+      rastrigin: {
+        name: "Rastrigin",
+        formula: "f(x,y) = 20 + x² - 10cos(2πx) + y² - 10cos(2πy)",
+        lb: -5.12,
+        ub: 5.12,
+        optPos: [0, 0],
+        optVal: 0,
+        fn: (x) => {
+          const d = x.length;
+          let s = 10 * d;
+          for (let i = 0; i < d; i++) {
+            s += x[i] * x[i] - 10 * Math.cos(2 * Math.PI * x[i]);
+          }
+          return s;
+        }
+      },
+      ackley: {
+        name: "Ackley",
+        formula: "f(x,y) = -20exp(-0.2√(0.5(x²+y²))) - exp(0.5(cos2πx+cos2πy)) + 20 + e",
+        lb: -10,
+        ub: 10,
+        optPos: [0, 0],
+        optVal: 0,
+        fn: (x) => {
+          const d = x.length;
+          let sumSq = 0, sumCos = 0;
+          for (let i = 0; i < d; i++) {
+            sumSq += x[i] * x[i];
+            sumCos += Math.cos(2 * Math.PI * x[i]);
+          }
+          return -20 * Math.exp(-0.2 * Math.sqrt(sumSq / d)) - Math.exp(sumCos / d) + 20 + Math.E;
+        }
+      },
+      rosenbrock: {
+        name: "Rosenbrock",
+        formula: "f(x,y) = (1 - x)² + 100(y - x²)²",
+        lb: -3,
+        ub: 3,
+        optPos: [1, 1],
+        optVal: 0,
+        fn: (x) => {
+          let s = 0;
+          for (let i = 0; i < x.length - 1; i++) {
+            const t1 = 1 - x[i];
+            const t2 = x[i + 1] - x[i] * x[i];
+            s += t1 * t1 + 100 * t2 * t2;
+          }
+          return s;
+        }
+      },
+      griewank: {
+        name: "Griewank",
+        formula: "f(x,y) = 1 + (x²+y²)/4000 - cos(x)·cos(y/√2)",
+        lb: -10,
+        ub: 10,
+        optPos: [0, 0],
+        optVal: 0,
+        fn: (x) => {
+          let sumSq = 0, prodCos = 1;
+          for (let i = 0; i < x.length; i++) {
+            sumSq += (x[i] * x[i]) / 4000;
+            prodCos *= Math.cos(x[i] / Math.sqrt(i + 1));
+          }
+          return 1 + sumSq - prodCos;
+        }
+      }
+    };
+
+    // =========================================================================
+    // 2. MATH UTILITIES (Normal RNG & Mantegna Lévy Flight, beta = 1.5)
+    // =========================================================================
+    function randNormal() {
+      let u = 0, v = 0;
+      while (u === 0) u = Math.random();
+      while (v === 0) v = Math.random();
+      return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+    }
+
+    // Precomputed Mantegna sigma for beta = 1.5
+    // sigma = ( Gamma(1+beta)*sin(pi*beta/2) / (Gamma((1+beta)/2)*beta*2^((beta-1)/2)) )^(1/beta)
+    // Gamma(2.5) = 1.329340388179137, Gamma(1.25) = 0.9064024770554771
+    const LEVY_BETA = 1.5;
+    const LEVY_SIGMA = Math.pow(
+      (1.329340388179137 * Math.sin(Math.PI * LEVY_BETA / 2)) /
+      (0.9064024770554771 * LEVY_BETA * Math.pow(2, (LEVY_BETA - 1) / 2)),
+      1 / LEVY_BETA
+    );
+
+    function levyFlight(dim) {
+      const step = new Float64Array(dim);
+      for (let i = 0; i < dim; i++) {
+        const u = randNormal() * LEVY_SIGMA;
+        const v = Math.abs(randNormal()) + 1e-12;
+        step[i] = 0.01 * (u / Math.pow(v, 1 / LEVY_BETA));
+      }
+      return step;
+    }
+
+    function clamp(val, min, max) {
+      return val < min ? min : (val > max ? max : val);
+    }
+
+    function fmtSci(val) {
+      if (val === undefined || val === null || !isFinite(val)) return "—";
+      if (val === 0) return "0.00e+0";
+      if (Math.abs(val) < 1e-3 || Math.abs(val) >= 1e4) {
+        return val.toExponential(2);
+      }
+      return val.toFixed(4);
+    }
+
+    // =========================================================================
+    // 3. ALGORITHM CLASSES (PSO & HHO)
+    // =========================================================================
+    class PSO {
+      constructor(bench, dim, popSize, maxIter, c1, c2, initPositions = null) {
+        this.bench = bench;
+        this.dim = dim;
+        this.popSize = popSize;
+        this.maxIter = maxIter;
+        this.c1 = c1;
+        this.c2 = c2;
+        this.wMax = 0.9;
+        this.wMin = 0.4;
+        this.w = this.wMax;
+        this.vMax = 0.2 * (bench.ub - bench.lb);
+        this.iter = 0;
+
+        this.pos = [];
+        this.vel = [];
+        this.pbestPos = [];
+        this.pbestFit = new Float64Array(popSize);
+        this.trails = [];
+
+        this.gbestPos = new Float64Array(dim);
+        this.gbestFit = Infinity;
+
+        for (let i = 0; i < popSize; i++) {
+          const p = new Float64Array(dim);
+          const v = new Float64Array(dim);
+          for (let d = 0; d < dim; d++) {
+            p[d] = initPositions ? initPositions[i][d] : (bench.lb + Math.random() * (bench.ub - bench.lb));
+            v[d] = (Math.random() * 2 - 1) * this.vMax * 0.5;
+          }
+          this.pos.push(p);
+          this.vel.push(v);
+          this.pbestPos.push(new Float64Array(p));
+          const f = bench.fn(p);
+          this.pbestFit[i] = f;
+          if (f < this.gbestFit) {
+            this.gbestFit = f;
+            this.gbestPos.set(p);
+          }
+          if (dim === 2) {
+            this.trails.push([[p[0], p[1]]]);
+          }
+        }
+        this.history = [this.gbestFit];
+      }
+
+      step() {
+        if (this.iter >= this.maxIter) return;
+        const { lb, ub, fn } = this.bench;
+        this.w = this.wMax - (this.wMax - this.wMin) * (this.iter / this.maxIter);
+
+        for (let i = 0; i < this.popSize; i++) {
+          const p = this.pos[i];
+          const v = this.vel[i];
+          const pb = this.pbestPos[i];
+
+          for (let d = 0; d < this.dim; d++) {
+            const r1 = Math.random();
+            const r2 = Math.random();
+            let nv = this.w * v[d] + this.c1 * r1 * (pb[d] - p[d]) + this.c2 * r2 * (this.gbestPos[d] - p[d]);
+            nv = clamp(nv, -this.vMax, this.vMax);
+            v[d] = nv;
+            p[d] = clamp(p[d] + nv, lb, ub);
+          }
+
+          const f = fn(p);
+          if (f < this.pbestFit[i]) {
+            this.pbestFit[i] = f;
+            pb.set(p);
+            if (f < this.gbestFit) {
+              this.gbestFit = f;
+              this.gbestPos.set(p);
+            }
+          }
+
+          if (this.dim === 2) {
+            const tr = this.trails[i];
+            tr.push([p[0], p[1]]);
+            if (tr.length > 18) tr.shift();
+          }
+        }
+
+        this.iter++;
+        this.history.push(this.gbestFit);
+      }
+
+      getDiversity() {
+        let total = 0;
+        for (let i = 0; i < this.popSize; i++) {
+          let distSq = 0;
+          for (let d = 0; d < this.dim; d++) {
+            const diff = this.pos[i][d] - this.gbestPos[d];
+            distSq += diff * diff;
+          }
+          total += Math.sqrt(distSq);
+        }
+        return total / this.popSize;
+      }
+    }
+
+    // HHO Phases: 0 = Exploration, 1 = Soft Besiege, 2 = Hard Besiege, 3 = Rapid Dives (Levy)
+    class HHO {
+      constructor(bench, dim, popSize, maxIter, initPositions = null) {
+        this.bench = bench;
+        this.dim = dim;
+        this.popSize = popSize;
+        this.maxIter = maxIter;
+        this.iter = 0;
+        this.E1 = 2.0;
+
+        this.pos = [];
+        this.fits = new Float64Array(popSize);
+        this.phases = new Uint8Array(popSize); // 0, 1, 2, 3
+        this.trails = [];
+
+        this.rabbitPos = new Float64Array(dim);
+        this.rabbitFit = Infinity;
+
+        for (let i = 0; i < popSize; i++) {
+          const p = new Float64Array(dim);
+          for (let d = 0; d < dim; d++) {
+            p[d] = initPositions ? initPositions[i][d] : (bench.lb + Math.random() * (bench.ub - bench.lb));
+          }
+          this.pos.push(p);
+          const f = bench.fn(p);
+          this.fits[i] = f;
+          this.phases[i] = 0;
+          if (f < this.rabbitFit) {
+            this.rabbitFit = f;
+            this.rabbitPos.set(p);
+          }
+          if (dim === 2) {
+            this.trails.push([[p[0], p[1]]]);
+          }
+        }
+        this.phaseCounts = [popSize, 0, 0, 0];
+        this.history = [this.rabbitFit];
+      }
+
+      step() {
+        if (this.iter >= this.maxIter) return;
+        const { lb, ub, fn } = this.bench;
+        const dim = this.dim;
+
+        // Compute mean position X_m
+        const Xm = new Float64Array(dim);
+        for (let i = 0; i < this.popSize; i++) {
+          for (let d = 0; d < dim; d++) Xm[d] += this.pos[i][d];
+        }
+        for (let d = 0; d < dim; d++) Xm[d] /= this.popSize;
+
+        this.E1 = 2 * (1 - this.iter / this.maxIter);
+        this.phaseCounts = [0, 0, 0, 0];
+
+        const Y = new Float64Array(dim);
+        const Z = new Float64Array(dim);
+
+        for (let i = 0; i < this.popSize; i++) {
+          const E0 = 2 * Math.random() - 1;
+          const E = this.E1 * E0;
+          const absE = Math.abs(E);
+          const cur = this.pos[i];
+
+          if (absE >= 1) {
+            // Exploration Phase
+            this.phases[i] = 0;
+            this.phaseCounts[0]++;
+            const q = Math.random();
+            if (q >= 0.5) {
+              const randIdx = Math.floor(Math.random() * this.popSize);
+              const Xrand = this.pos[randIdx];
+              const r1 = Math.random();
+              const r2 = Math.random();
+              for (let d = 0; d < dim; d++) {
+                cur[d] = clamp(Xrand[d] - r1 * Math.abs(Xrand[d] - 2 * r2 * cur[d]), lb, ub);
+              }
+            } else {
+              const r3 = Math.random();
+              const r4 = Math.random();
+              for (let d = 0; d < dim; d++) {
+                cur[d] = clamp((this.rabbitPos[d] - Xm[d]) - r3 * (lb + r4 * (ub - lb)), lb, ub);
+              }
+            }
+          } else {
+            // Exploitation Phase
+            const r = Math.random();
+            const J = 2 * (1 - Math.random());
+
+            if (r >= 0.5 && absE >= 0.5) {
+              // Soft Besiege
+              this.phases[i] = 1;
+              this.phaseCounts[1]++;
+              for (let d = 0; d < dim; d++) {
+                cur[d] = clamp((this.rabbitPos[d] - cur[d]) - E * Math.abs(J * this.rabbitPos[d] - cur[d]), lb, ub);
+              }
+            } else if (r >= 0.5 && absE < 0.5) {
+              // Hard Besiege
+              this.phases[i] = 2;
+              this.phaseCounts[2]++;
+              for (let d = 0; d < dim; d++) {
+                cur[d] = clamp(this.rabbitPos[d] - E * Math.abs(this.rabbitPos[d] - cur[d]), lb, ub);
+              }
+            } else if (r < 0.5 && absE >= 0.5) {
+              // Soft Besiege with Progressive Rapid Dives
+              this.phases[i] = 3;
+              this.phaseCounts[3]++;
+              for (let d = 0; d < dim; d++) {
+                Y[d] = clamp(this.rabbitPos[d] - E * Math.abs(J * this.rabbitPos[d] - cur[d]), lb, ub);
+              }
+              const fY = fn(Y);
+              if (fY < this.fits[i]) {
+                cur.set(Y);
+              } else {
+                const lf = levyFlight(dim);
+                for (let d = 0; d < dim; d++) {
+                  Z[d] = clamp(Y[d] + Math.random() * lf[d], lb, ub);
+                }
+                if (fn(Z) < this.fits[i]) {
+                  cur.set(Z);
+                }
+              }
+            } else {
+              // Hard Besiege with Progressive Rapid Dives
+              this.phases[i] = 3;
+              this.phaseCounts[3]++;
+              for (let d = 0; d < dim; d++) {
+                Y[d] = clamp(this.rabbitPos[d] - E * Math.abs(J * this.rabbitPos[d] - Xm[d]), lb, ub);
+              }
+              const fY = fn(Y);
+              if (fY < this.fits[i]) {
+                cur.set(Y);
+              } else {
+                const lf = levyFlight(dim);
+                for (let d = 0; d < dim; d++) {
+                  Z[d] = clamp(Y[d] + Math.random() * lf[d], lb, ub);
+                }
+                if (fn(Z) < this.fits[i]) {
+                  cur.set(Z);
+                }
+              }
+            }
+          }
+
+          // Evaluate updated hawk & update rabbit
+          const f = fn(cur);
+          this.fits[i] = f;
+          if (f < this.rabbitFit) {
+            this.rabbitFit = f;
+            this.rabbitPos.set(cur);
+          }
+
+          if (dim === 2) {
+            const tr = this.trails[i];
+            tr.push([cur[0], cur[1]]);
+            if (tr.length > 18) tr.shift();
+          }
+        }
+
+        this.iter++;
+        this.history.push(this.rabbitFit);
+      }
+
+      getDiversity() {
+        let total = 0;
+        for (let i = 0; i < this.popSize; i++) {
+          let distSq = 0;
+          for (let d = 0; d < this.dim; d++) {
+            const diff = this.pos[i][d] - this.rabbitPos[d];
+            distSq += diff * diff;
+          }
+          total += Math.sqrt(distSq);
+        }
+        return total / this.popSize;
+      }
+    }
+
+    // =========================================================================
+    // 4. APPLICATION STATE & DOM REFERENCES
+    // =========================================================================
+    const state = {
+      benchKey: "rastrigin",
+      popSize: 30,
+      maxIter: 200,
+      speed: 15,
+      c1: 2.0,
+      c2: 2.0,
+      fairStart: true,
+      showVelocity: true,
+      showTrails: true,
+      showPbest: false,
+      running: false,
+      statsDim: 2,
+      pso: null,
+      hho: null,
+      heatmapCanvas: null,
+      lastStepTime: 0,
+      pulsePhase: 0
+    };
+
+    const el = {
+      benchBtns: document.getElementById("benchmarkButtons"),
+      benchFormula: document.getElementById("benchFormula"),
+      benchBounds: document.getElementById("benchBounds"),
+      benchOptimum: document.getElementById("benchOptimum"),
+      btnPlayPause: document.getElementById("btnPlayPause"),
+      iconPlay: document.getElementById("iconPlay"),
+      iconPause: document.getElementById("iconPause"),
+      txtPlayPause: document.getElementById("txtPlayPause"),
+      btnStep: document.getElementById("btnStep"),
+      btnReset: document.getElementById("btnReset"),
+      chkFairStart: document.getElementById("chkFairStart"),
+      chkVelocity: document.getElementById("chkVelocity"),
+      chkTrails: document.getElementById("chkTrails"),
+      chkPbest: document.getElementById("chkPbest"),
+      sldSpeed: document.getElementById("sldSpeed"),
+      sldPop: document.getElementById("sldPop"),
+      sldMaxIter: document.getElementById("sldMaxIter"),
+      sldC1: document.getElementById("sldC1"),
+      sldC2: document.getElementById("sldC2"),
+      valSpeed: document.getElementById("valSpeed"),
+      valPop: document.getElementById("valPop"),
+      valMaxIter: document.getElementById("valMaxIter"),
+      valC1: document.getElementById("valC1"),
+      valC2: document.getElementById("valC2"),
+      kpiIter: document.getElementById("kpiIter"),
+      kpiMaxIter: document.getElementById("kpiMaxIter"),
+      kpiProgressPct: document.getElementById("kpiProgressPct"),
+      kpiIterBar: document.getElementById("kpiIterBar"),
+      kpiPsoBest: document.getElementById("kpiPsoBest"),
+      kpiPsoDiv: document.getElementById("kpiPsoDiv"),
+      kpiHhoBest: document.getElementById("kpiHhoBest"),
+      kpiHhoDiv: document.getElementById("kpiHhoDiv"),
+      kpiLeaderBadge: document.getElementById("kpiLeaderBadge"),
+      kpiLeaderGap: document.getElementById("kpiLeaderGap"),
+      kpiPsoW: document.getElementById("kpiPsoW"),
+      kpiHhoE1: document.getElementById("kpiHhoE1"),
+      kpiE1Bar: document.getElementById("kpiE1Bar"),
+      psoCanvas: document.getElementById("psoCanvas"),
+      hhoCanvas: document.getElementById("hhoCanvas"),
+      psoTooltip: document.getElementById("psoTooltip"),
+      hhoTooltip: document.getElementById("hhoTooltip"),
+      psoBestPos: document.getElementById("psoBestPos"),
+      hhoBestPos: document.getElementById("hhoBestPos"),
+      hhoPhaseText: document.getElementById("hhoPhaseText"),
+      barExplore: document.getElementById("barExplore"),
+      barSoft: document.getElementById("barSoft"),
+      barHard: document.getElementById("barHard"),
+      barLevy: document.getElementById("barLevy"),
+      convCanvas: document.getElementById("convergenceCanvas"),
+      btnDim2: document.getElementById("btnDim2"),
+      btnDim30: document.getElementById("btnDim30"),
+      btnRunStats: document.getElementById("btnRunStats"),
+      txtRunStats: document.getElementById("txtRunStats"),
+      statsProgressWrap: document.getElementById("statsProgressWrap"),
+      statsStatusText: document.getElementById("statsStatusText"),
+      statsProgressPct: document.getElementById("statsProgressPct"),
+      statsProgressBar: document.getElementById("statsProgressBar"),
+      statsTableBody: document.getElementById("statsTableBody"),
+    };
+
+    // =========================================================================
+    // 5. HEATMAP + CONTOUR PRE-RENDERER (Viridis-inspired scientific palette)
+    // =========================================================================
+    function scientificColor(t) {
+      // Smooth dark-indigo -> teal -> emerald -> warm-amber scientific ramp
+      const stops = [
+        [12, 16, 42],   // 0.00 deep navy (optimum valley)
+        [24, 52, 92],   // 0.25 dark blue
+        [28, 100, 118], // 0.50 teal
+        [72, 148, 112], // 0.75 sage/emerald
+        [214, 178, 76]  // 1.00 muted gold (peaks)
+      ];
+      const clamped = clamp(t, 0, 1);
+      const scaled = clamped * (stops.length - 1);
+      const idx = Math.min(Math.floor(scaled), stops.length - 2);
+      const frac = scaled - idx;
+      const c0 = stops[idx];
+      const c1 = stops[idx + 1];
+      return [
+        Math.round(c0[0] + (c1[0] - c0[0]) * frac),
+        Math.round(c0[1] + (c1[1] - c0[1]) * frac),
+        Math.round(c0[2] + (c1[2] - c0[2]) * frac)
+      ];
+    }
+
+    function buildHeatmapCanvas(bench) {
+      const size = 260;
+      const off = document.createElement("canvas");
+      off.width = size;
+      off.height = size;
+      const ctx = off.getContext("2d");
+      const img = ctx.createImageData(size, size);
+      const vals = new Float64Array(size * size);
+
+      let minV = Infinity, maxV = -Infinity;
+      const span = bench.ub - bench.lb;
+
+      for (let py = 0; py < size; py++) {
+        const y = bench.ub - (py / (size - 1)) * span;
+        for (let px = 0; px < size; px++) {
+          const x = bench.lb + (px / (size - 1)) * span;
+          const v = Math.log1p(Math.max(0, bench.fn([x, y])));
+          vals[py * size + px] = v;
+          if (v < minV) minV = v;
+          if (v > maxV) maxV = v;
+        }
+      }
+
+      const range = (maxV - minV) || 1;
+      const contourLevels = 14;
+
+      for (let py = 0; py < size; py++) {
+        for (let px = 0; px < size; px++) {
+          const idx = py * size + px;
+          const norm = (vals[idx] - minV) / range;
+          let [r, g, b] = scientificColor(norm);
+
+          // Subtle crisp contour lines
+          const level = Math.floor(norm * contourLevels);
+          let isContour = false;
+          if (px < size - 1 && Math.floor(((vals[idx + 1] - minV) / range) * contourLevels) !== level) isContour = true;
+          if (py < size - 1 && Math.floor(((vals[idx + size] - minV) / range) * contourLevels) !== level) isContour = true;
+
+          if (isContour) {
+            r = Math.min(255, r + 28);
+            g = Math.min(255, g + 32);
+            b = Math.min(255, b + 36);
+          }
+
+          const p = idx * 4;
+          img.data[p] = r;
+          img.data[p + 1] = g;
+          img.data[p + 2] = b;
+          img.data[p + 3] = 255;
+        }
+      }
+
+      ctx.putImageData(img, 0, 0);
+      return off;
+    }
+
+    // =========================================================================
+    // 6. CANVAS SIZING & COORDINATE TRANSFORMS
+    // =========================================================================
+    function syncCanvasSize(canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(100, Math.round(rect.width * dpr));
+      const h = Math.max(100, Math.round(rect.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      return { w, h, dpr };
+    }
+
+    function worldToCanvas(x, y, bench, w, h) {
+      const cx = ((x - bench.lb) / (bench.ub - bench.lb)) * w;
+      const cy = ((bench.ub - y) / (bench.ub - bench.lb)) * h;
+      return [cx, cy];
+    }
+
+    function canvasToWorld(cx, cy, bench, w, h) {
+      const x = bench.lb + (cx / w) * (bench.ub - bench.lb);
+      const y = bench.ub - (cy / h) * (bench.ub - bench.lb);
+      return [x, y];
+    }
+
+    // =========================================================================
+    // 7. RENDERING: 2D LANDSCAPES (PSO & HHO) + CONVERGENCE CHART
+    // =========================================================================
+    function drawBaseLandscape(ctx, w, h, dpr, bench) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(state.heatmapCanvas, 0, 0, w, h);
+
+      // Subtle axis crosshairs through origin (0,0) if inside bounds
+      if (bench.lb < 0 && bench.ub > 0) {
+        const [ox, oy] = worldToCanvas(0, 0, bench, w, h);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+        ctx.lineWidth = 1 * dpr;
+        ctx.setLineDash([4 * dpr, 4 * dpr]);
+        ctx.beginPath();
+        ctx.moveTo(ox, 0); ctx.lineTo(ox, h);
+        ctx.moveTo(0, oy); ctx.lineTo(w, oy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // True Global Optimum Crosshair
+      const [gx, gy] = worldToCanvas(bench.optPos[0], bench.optPos[1], bench, w, h);
+      const r = 8 * dpr;
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 2 * dpr;
+      ctx.beginPath();
+      ctx.moveTo(gx - r, gy); ctx.lineTo(gx + r, gy);
+      ctx.moveTo(gx, gy - r); ctx.lineTo(gx, gy + r);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(gx, gy, 5 * dpr, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(52, 211, 153, 0.65)";
+      ctx.lineWidth = 1.5 * dpr;
+      ctx.stroke();
+    }
+
+    function drawPSO() {
+      const { w, h, dpr } = syncCanvasSize(el.psoCanvas);
+      const ctx = el.psoCanvas.getContext("2d");
+      const bench = BENCHMARKS[state.benchKey];
+      const pso = state.pso;
+
+      drawBaseLandscape(ctx, w, h, dpr, bench);
+
+      // Trails
+      if (state.showTrails) {
+        ctx.lineWidth = 1.2 * dpr;
+        for (let i = 0; i < pso.popSize; i++) {
+          const tr = pso.trails[i];
+          if (tr.length < 2) continue;
+          ctx.beginPath();
+          for (let k = 0; k < tr.length; k++) {
+            const [tx, ty] = worldToCanvas(tr[k][0], tr[k][1], bench, w, h);
+            if (k === 0) ctx.moveTo(tx, ty);
+            else ctx.lineTo(tx, ty);
+          }
+          ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+          ctx.stroke();
+        }
+      }
+
+      // Optional pbest markers
+      if (state.showPbest) {
+        for (let i = 0; i < pso.popSize; i++) {
+          const [px, py] = worldToCanvas(pso.pbestPos[i][0], pso.pbestPos[i][1], bench, w, h);
+          ctx.beginPath();
+          ctx.arc(px, py, 2.5 * dpr, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(52, 211, 153, 0.65)";
+          ctx.fill();
+        }
+      }
+
+      // Particles & Velocity Vectors
+      const span = bench.ub - bench.lb;
+      for (let i = 0; i < pso.popSize; i++) {
+        const [cx, cy] = worldToCanvas(pso.pos[i][0], pso.pos[i][1], bench, w, h);
+
+        if (state.showVelocity) {
+          const vx = (pso.vel[i][0] / span) * w * 1.4;
+          const vy = -(pso.vel[i][1] / span) * h * 1.4;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + vx, cy + vy);
+          ctx.strokeStyle = "rgba(186, 230, 253, 0.65)";
+          ctx.lineWidth = 1.3 * dpr;
+          ctx.stroke();
+        }
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4.2 * dpr, 0, Math.PI * 2);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fill();
+        ctx.lineWidth = 1.2 * dpr;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+      }
+
+      // Pulsing gbest marker
+      const [bx, by] = worldToCanvas(pso.gbestPos[0], pso.gbestPos[1], bench, w, h);
+      const pulse = (Math.sin(state.pulsePhase) * 0.5 + 0.5);
+      ctx.beginPath();
+      ctx.arc(bx, by, (8 + pulse * 7) * dpr, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(253, 224, 71, ${0.8 - pulse * 0.55})`;
+      ctx.lineWidth = 2 * dpr;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(bx, by, 5.5 * dpr, 0, Math.PI * 2);
+      ctx.fillStyle = "#fde047";
+      ctx.fill();
+      ctx.lineWidth = 1.6 * dpr;
+      ctx.strokeStyle = "#0f172a";
+      ctx.stroke();
+    }
+
+    const HHO_PHASE_COLORS = [
+      "#22d3ee", // 0: Exploration (cyan)
+      "#fbbf24", // 1: Soft Besiege (amber)
+      "#f97316", // 2: Hard Besiege (orange)
+      "#f43f5e"  // 3: Progressive Rapid Dives / Levy (rose/magenta)
+    ];
+
+    function drawHHO() {
+      const { w, h, dpr } = syncCanvasSize(el.hhoCanvas);
+      const ctx = el.hhoCanvas.getContext("2d");
+      const bench = BENCHMARKS[state.benchKey];
+      const hho = state.hho;
+
+      drawBaseLandscape(ctx, w, h, dpr, bench);
+
+      // Trails
+      if (state.showTrails) {
+        ctx.lineWidth = 1.2 * dpr;
+        for (let i = 0; i < hho.popSize; i++) {
+          const tr = hho.trails[i];
+          if (tr.length < 2) continue;
+          ctx.beginPath();
+          for (let k = 0; k < tr.length; k++) {
+            const [tx, ty] = worldToCanvas(tr[k][0], tr[k][1], bench, w, h);
+            if (k === 0) ctx.moveTo(tx, ty);
+            else ctx.lineTo(tx, ty);
+          }
+          ctx.strokeStyle = HHO_PHASE_COLORS[hho.phases[i]] + "55";
+          ctx.stroke();
+        }
+      }
+
+      // Hawks color-coded by active phase
+      for (let i = 0; i < hho.popSize; i++) {
+        const [cx, cy] = worldToCanvas(hho.pos[i][0], hho.pos[i][1], bench, w, h);
+        const color = HHO_PHASE_COLORS[hho.phases[i]];
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4.4 * dpr, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.lineWidth = 1.2 * dpr;
+        ctx.strokeStyle = "#0f172a";
+        ctx.stroke();
+      }
+
+      // Pulsing Rabbit (Best Solution) Marker
+      const [rx, ry] = worldToCanvas(hho.rabbitPos[0], hho.rabbitPos[1], bench, w, h);
+      const pulse = (Math.sin(state.pulsePhase) * 0.5 + 0.5);
+      ctx.beginPath();
+      ctx.arc(rx, ry, (8 + pulse * 7) * dpr, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(244, 63, 94, ${0.85 - pulse * 0.55})`;
+      ctx.lineWidth = 2.2 * dpr;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(rx, ry, 5.5 * dpr, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.lineWidth = 2 * dpr;
+      ctx.strokeStyle = "#f43f5e";
+      ctx.stroke();
+    }
+
+    function drawConvergenceChart() {
+      const { w, h, dpr } = syncCanvasSize(el.convCanvas);
+      const ctx = el.convCanvas.getContext("2d");
+      ctx.clearRect(0, 0, w, h);
+
+      const padL = 56 * dpr;
+      const padR = 18 * dpr;
+      const padT = 16 * dpr;
+      const padB = 30 * dpr;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+
+      const psoHist = state.pso.history;
+      const hhoHist = state.hho.history;
+      const len = Math.max(psoHist.length, hhoHist.length);
+
+      // Compute log10 min/max
+      let minLog = Infinity, maxLog = -Infinity;
+      const floorVal = 1e-16;
+      for (let i = 0; i < psoHist.length; i++) {
+        const lv = Math.log10(Math.max(psoHist[i], floorVal));
+        if (lv < minLog) minLog = lv;
+        if (lv > maxLog) maxLog = lv;
+      }
+      for (let i = 0; i < hhoHist.length; i++) {
+        const lv = Math.log10(Math.max(hhoHist[i], floorVal));
+        if (lv < minLog) minLog = lv;
+        if (lv > maxLog) maxLog = lv;
+      }
+
+      if (!isFinite(minLog) || !isFinite(maxLog)) {
+        minLog = -2; maxLog = 2;
+      }
+      if (maxLog - minLog < 1) {
+        minLog -= 0.5;
+        maxLog += 0.5;
+      } else {
+        const margin = (maxLog - minLog) * 0.08;
+        minLog -= margin;
+        maxLog += margin;
+      }
+
+      // Grid lines & Y ticks
+      ctx.font = `${10 * dpr}px 'JetBrains Mono', monospace`;
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      const yTicks = 5;
+      for (let t = 0; t <= yTicks; t++) {
+        const frac = t / yTicks;
+        const y = padT + frac * plotH;
+        const logVal = maxLog - frac * (maxLog - minLog);
+
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+        ctx.lineWidth = 1 * dpr;
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(w - padR, y);
+        ctx.stroke();
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(`1e${logVal.toFixed(1)}`, padL - 8 * dpr, y);
+      }
+
+      // X ticks
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      const maxX = Math.max(state.maxIter, len - 1);
+      const xTicks = 5;
+      for (let t = 0; t <= xTicks; t++) {
+        const frac = t / xTicks;
+        const x = padL + frac * plotW;
+        const iterVal = Math.round(frac * maxX);
+
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
+        ctx.beginPath();
+        ctx.moveTo(x, padT);
+        ctx.lineTo(x, padT + plotH);
+        ctx.stroke();
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(iterVal.toString(), x, padT + plotH + 8 * dpr);
+      }
+
+      // Helper to plot curve
+      function plotSeries(arr, color) {
+        if (arr.length === 0) return;
+        ctx.beginPath();
+        for (let i = 0; i < arr.length; i++) {
+          const x = padL + (i / maxX) * plotW;
+          const lv = Math.log10(Math.max(arr[i], floorVal));
+          const y = padT + ((maxLog - lv) / (maxLog - minLog)) * plotH;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.2 * dpr;
+        ctx.stroke();
+      }
+
+      plotSeries(psoHist, "#38bdf8");
+      plotSeries(hhoHist, "#f43f5e");
+    }
+
+    // =========================================================================
+    // 8. UI UPDATES & SIMULATION LIFECYCLE
+    // =========================================================================
+    function updateHUD() {
+      const pso = state.pso;
+      const hho = state.hho;
+      const pct = Math.round((pso.iter / state.maxIter) * 100);
+
+      el.kpiIter.textContent = pso.iter;
+      el.kpiMaxIter.textContent = `/ ${state.maxIter}`;
+      el.kpiProgressPct.textContent = `${pct}%`;
+      el.kpiIterBar.style.width = `${pct}%`;
+
+      el.kpiPsoBest.textContent = fmtSci(pso.gbestFit);
+      el.kpiPsoDiv.textContent = pso.getDiversity().toFixed(3);
+      el.kpiHhoBest.textContent = fmtSci(hho.rabbitFit);
+      el.kpiHhoDiv.textContent = hho.getDiversity().toFixed(3);
+
+      el.psoBestPos.textContent = `(${pso.gbestPos[0].toFixed(3)}, ${pso.gbestPos[1].toFixed(3)})`;
+      el.hhoBestPos.textContent = `(${hho.rabbitPos[0].toFixed(3)}, ${hho.rabbitPos[1].toFixed(3)})`;
+
+      el.kpiPsoW.textContent = pso.w.toFixed(3);
+      el.kpiHhoE1.textContent = hho.E1.toFixed(3);
+      el.kpiE1Bar.style.width = `${clamp((hho.E1 / 2) * 100, 0, 100)}%`;
+
+      // Leader Badge
+      const diff = Math.abs(pso.gbestFit - hho.rabbitFit);
+      if (diff < 1e-15) {
+        el.kpiLeaderBadge.textContent = "Tie";
+        el.kpiLeaderBadge.className = "inline-flex items-center px-2.5 py-1 rounded-lg text-sm font-bold bg-slate-800 text-slate-300";
+        el.kpiLeaderGap.textContent = "Equal best fitness";
+      } else if (pso.gbestFit < hho.rabbitFit) {
+        el.kpiLeaderBadge.textContent = "PSO Leading";
+        el.kpiLeaderBadge.className = "inline-flex items-center px-2.5 py-1 rounded-lg text-sm font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30";
+        el.kpiLeaderGap.textContent = `Δ = ${fmtSci(diff)}`;
+      } else {
+        el.kpiLeaderBadge.textContent = "HHO Leading";
+        el.kpiLeaderBadge.className = "inline-flex items-center px-2.5 py-1 rounded-lg text-sm font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30";
+        el.kpiLeaderGap.textContent = `Δ = ${fmtSci(diff)}`;
+      }
+
+      // HHO Phase Distribution Bar
+      const total = hho.popSize || 1;
+      const pExp = Math.round((hho.phaseCounts[0] / total) * 100);
+      const pSoft = Math.round((hho.phaseCounts[1] / total) * 100);
+      const pHard = Math.round((hho.phaseCounts[2] / total) * 100);
+      const pLevy = Math.max(0, 100 - pExp - pSoft - pHard);
+
+      el.barExplore.style.width = `${pExp}%`;
+      el.barSoft.style.width = `${pSoft}%`;
+      el.barHard.style.width = `${pHard}%`;
+      el.barLevy.style.width = `${pLevy}%`;
+
+      el.hhoPhaseText.textContent = `Exp ${pExp}% • Soft ${pSoft}% • Hard ${pHard}% • Lévy ${pLevy}%`;
+    }
+
+    function resetSimulation() {
+      const bench = BENCHMARKS[state.benchKey];
+      state.running = false;
+      updatePlayButton();
+
+      // Generate shared initial positions if Fair Start is enabled
+      let sharedInit = null;
+      if (state.fairStart) {
+        sharedInit = [];
+        for (let i = 0; i < state.popSize; i++) {
+          sharedInit.push([
+            bench.lb + Math.random() * (bench.ub - bench.lb),
+            bench.lb + Math.random() * (bench.ub - bench.lb)
+          ]);
+        }
+      }
+
+      state.pso = new PSO(bench, 2, state.popSize, state.maxIter, state.c1, state.c2, sharedInit);
+      state.hho = new HHO(bench, 2, state.popSize, state.maxIter, sharedInit);
+
+      updateHUD();
+      drawPSO();
+      drawHHO();
+      drawConvergenceChart();
+    }
+
+    function selectBenchmark(key) {
+      state.benchKey = key;
+      const bench = BENCHMARKS[key];
+      el.benchFormula.textContent = bench.formula;
+      el.benchBounds.textContent = `Bounds: [${bench.lb}, ${bench.ub}]`;
+      el.benchOptimum.textContent = `Optimum: (${bench.optPos[0]}, ${bench.optPos[1]}) = ${bench.optVal}`;
+
+      // Update active pill styling
+      Array.from(el.benchBtns.children).forEach(btn => {
+        const active = btn.dataset.key === key;
+        btn.className = active
+          ? "px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-500 text-slate-950 shadow-sm transition"
+          : "px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800/90 text-slate-300 hover:bg-slate-700 border border-slate-700/70 transition";
+      });
+
+      state.heatmapCanvas = buildHeatmapCanvas(bench);
+      resetSimulation();
+    }
+
+    function updatePlayButton() {
+      if (state.running) {
+        el.iconPlay.classList.add("hidden");
+        el.iconPause.classList.remove("hidden");
+        el.txtPlayPause.textContent = "Pause";
+      } else {
+        el.iconPlay.classList.remove("hidden");
+        el.iconPause.classList.add("hidden");
+        el.txtPlayPause.textContent = "Play";
+      }
+    }
+
+    function stepOnce() {
+      if (state.pso.iter >= state.maxIter) {
+        state.running = false;
+        updatePlayButton();
+        return;
+      }
+      state.pso.step();
+      state.hho.step();
+      updateHUD();
+      drawConvergenceChart();
+    }
+
+    // Animation Loop
+    function animate(timestamp) {
+      state.pulsePhase += 0.08;
+
+      if (state.running) {
+        const intervalMs = 1000 / state.speed;
+        if (timestamp - state.lastStepTime >= intervalMs) {
+          state.lastStepTime = timestamp;
+          stepOnce();
+        }
+      }
+
+      if (state.pso && state.hho) {
+        drawPSO();
+        drawHHO();
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    // =========================================================================
+    // 9. CANVAS HOVER TOOLTIPS
+    // =========================================================================
+    function attachHoverTooltip(canvas, tooltip) {
+      canvas.addEventListener("mousemove", (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const bench = BENCHMARKS[state.benchKey];
+        const cx = e.clientX - rect.left;
+        const cy = e.clientY - rect.top;
+        const [wx, wy] = canvasToWorld(cx, cy, bench, rect.width, rect.height);
+        const val = bench.fn([wx, wy]);
+
+        tooltip.innerHTML = `x: ${wx.toFixed(2)}, y: ${wy.toFixed(2)}<br><span class="text-sky-300">f(x,y) = ${fmtSci(val)}</span>`;
+        tooltip.style.opacity = "1";
+
+        const offsetX = cx > rect.width * 0.65 ? -135 : 14;
+        const offsetY = cy > rect.height * 0.8 ? -46 : 14;
+        tooltip.style.left = `${cx + offsetX}px`;
+        tooltip.style.top = `${cy + offsetY}px`;
+      });
+
+      canvas.addEventListener("mouseleave", () => {
+        tooltip.style.opacity = "0";
+      });
+    }
+
+    // =========================================================================
+    // 10. 30-TRIAL STATISTICAL BENCHMARK RUNNER (Async Chunked)
+    // =========================================================================
+    function computeStats(arr) {
+      const n = arr.length;
+      let min = Infinity, max = -Infinity, sum = 0;
+      for (let i = 0; i < n; i++) {
+        if (arr[i] < min) min = arr[i];
+        if (arr[i] > max) max = arr[i];
+        sum += arr[i];
+      }
+      const mean = sum / n;
+      let varSum = 0;
+      for (let i = 0; i < n; i++) {
+        const d = arr[i] - mean;
+        varSum += d * d;
+      }
+      const std = Math.sqrt(varSum / n);
+      return { min, mean, max, std };
+    }
+
+    async function run30TrialBenchmark() {
+      const trials = 30;
+      const bench = BENCHMARKS[state.benchKey];
+      const dim = state.statsDim;
+      const pop = state.popSize;
+      const maxIter = state.maxIter;
+
+      el.btnRunStats.disabled = true;
+      el.txtRunStats.textContent = "Running...";
+      el.statsProgressWrap.classList.remove("hidden");
+
+      const psoFits = [];
+      const hhoFits = [];
+      const psoTimes = [];
+      const hhoTimes = [];
+
+      for (let t = 0; t < trials; t++) {
+        // Shared initial positions per trial for strict fairness
+        const initPos = [];
+        for (let i = 0; i < pop; i++) {
+          const p = new Float64Array(dim);
+          for (let d = 0; d < dim; d++) {
+            p[d] = bench.lb + Math.random() * (bench.ub - bench.lb);
+          }
+          initPos.push(p);
+        }
+
+        // Run PSO
+        const t0 = performance.now();
+        const pso = new PSO(bench, dim, pop, maxIter, state.c1, state.c2, initPos);
+        for (let it = 0; it < maxIter; it++) pso.step();
+        psoTimes.push(performance.now() - t0);
+        psoFits.push(pso.gbestFit);
+
+        // Run HHO
+        const t1 = performance.now();
+        const hho = new HHO(bench, dim, pop, maxIter, initPos);
+        for (let it = 0; it < maxIter; it++) hho.step();
+        hhoTimes.push(performance.now() - t1);
+        hhoFits.push(hho.rabbitFit);
+
+        // Yield to browser every 2 trials to keep UI smooth
+        if (t % 2 === 1 || t === trials - 1) {
+          const pct = Math.round(((t + 1) / trials) * 100);
+          el.statsStatusText.textContent = `Running ${bench.name} (${dim}D) — Trial ${t + 1} / ${trials}...`;
+          el.statsProgressPct.textContent = `${pct}%`;
+          el.statsProgressBar.style.width = `${pct}%`;
+          await new Promise(r => setTimeout(r, 0));
+        }
+      }
+
+      const ps = computeStats(psoFits);
+      const hs = computeStats(hhoFits);
+      const pTime = psoTimes.reduce((a, b) => a + b, 0) / trials;
+      const hTime = hhoTimes.reduce((a, b) => a + b, 0) / trials;
+
+      const winClass = "text-emerald-400 font-bold";
+      const normClass = "text-slate-200";
+
+      el.statsTableBody.innerHTML = `
+        <tr class="hover:bg-slate-800/40 transition">
+          <td class="py-3 px-3 font-sans font-semibold text-sky-400">PSO (${dim}D)</td>
+          <td class="py-3 px-3 ${ps.min <= hs.min ? winClass : normClass}">${fmtSci(ps.min)}</td>
+          <td class="py-3 px-3 ${ps.mean <= hs.mean ? winClass : normClass}">${fmtSci(ps.mean)}</td>
+          <td class="py-3 px-3 ${ps.max <= hs.max ? winClass : normClass}">${fmtSci(ps.max)}</td>
+          <td class="py-3 px-3 ${ps.std <= hs.std ? winClass : normClass}">${fmtSci(ps.std)}</td>
+          <td class="py-3 px-3 ${pTime <= hTime ? winClass : normClass}">${pTime.toFixed(2)} ms</td>
+        </tr>
+        <tr class="hover:bg-slate-800/40 transition">
+          <td class="py-3 px-3 font-sans font-semibold text-rose-400">HHO (${dim}D)</td>
+          <td class="py-3 px-3 ${hs.min < ps.min ? winClass : normClass}">${fmtSci(hs.min)}</td>
+          <td class="py-3 px-3 ${hs.mean < ps.mean ? winClass : normClass}">${fmtSci(hs.mean)}</td>
+          <td class="py-3 px-3 ${hs.max < ps.max ? winClass : normClass}">${fmtSci(hs.max)}</td>
+          <td class="py-3 px-3 ${hs.std < ps.std ? winClass : normClass}">${fmtSci(hs.std)}</td>
+          <td class="py-3 px-3 ${hTime < pTime ? winClass : normClass}">${hTime.toFixed(2)} ms</td>
+        </tr>
+      `;
+
+      el.btnRunStats.disabled = false;
+      el.txtRunStats.textContent = "Run 30-Trial Benchmark";
+      setTimeout(() => el.statsProgressWrap.classList.add("hidden"), 800);
+    }
+
+    // =========================================================================
+    // 11. EVENT LISTENERS & INITIALIZATION
+    // =========================================================================
+    function init() {
+      // Populate benchmark buttons
+      Object.entries(BENCHMARKS).forEach(([key, cfg]) => {
+        const btn = document.createElement("button");
+        btn.dataset.key = key;
+        btn.textContent = cfg.name;
+        btn.addEventListener("click", () => selectBenchmark(key));
+        el.benchBtns.appendChild(btn);
+      });
+
+      // Playback buttons
+      el.btnPlayPause.addEventListener("click", () => {
+        if (state.pso.iter >= state.maxIter) resetSimulation();
+        state.running = !state.running;
+        updatePlayButton();
+      });
+
+      el.btnStep.addEventListener("click", () => {
+        state.running = false;
+        updatePlayButton();
+        stepOnce();
+      });
+
+      el.btnReset.addEventListener("click", resetSimulation);
+
+      // Sliders & Toggles
+      el.sldSpeed.addEventListener("input", (e) => {
+        state.speed = parseInt(e.target.value, 10);
+        el.valSpeed.textContent = `${state.speed} iter/sec`;
+      });
+
+      el.sldPop.addEventListener("input", (e) => {
+        state.popSize = parseInt(e.target.value, 10);
+        el.valPop.textContent = state.popSize;
+        resetSimulation();
+      });
+
+      el.sldMaxIter.addEventListener("input", (e) => {
+        state.maxIter = parseInt(e.target.value, 10);
+        el.valMaxIter.textContent = state.maxIter;
+        resetSimulation();
+      });
+
+      el.sldC1.addEventListener("input", (e) => {
+        state.c1 = parseFloat(e.target.value);
+        el.valC1.textContent = state.c1.toFixed(1);
+        if (state.pso) state.pso.c1 = state.c1;
+      });
+
+      el.sldC2.addEventListener("input", (e) => {
+        state.c2 = parseFloat(e.target.value);
+        el.valC2.textContent = state.c2.toFixed(1);
+        if (state.pso) state.pso.c2 = state.c2;
+      });
+
+      el.chkFairStart.addEventListener("change", (e) => {
+        state.fairStart = e.target.checked;
+        resetSimulation();
+      });
+
+      el.chkVelocity.addEventListener("change", (e) => state.showVelocity = e.target.checked);
+      el.chkTrails.addEventListener("change", (e) => state.showTrails = e.target.checked);
+      el.chkPbest.addEventListener("change", (e) => state.showPbest = e.target.checked);
+
+      // Stats Dimension Toggle
+      el.btnDim2.addEventListener("click", () => {
+        state.statsDim = 2;
+        el.btnDim2.className = "px-3 py-1 rounded-md bg-sky-500 text-slate-950 font-semibold transition";
+        el.btnDim30.className = "px-3 py-1 rounded-md text-slate-400 hover:text-white transition";
+      });
+      el.btnDim30.addEventListener("click", () => {
+        state.statsDim = 30;
+        el.btnDim30.className = "px-3 py-1 rounded-md bg-sky-500 text-slate-950 font-semibold transition";
+        el.btnDim2.className = "px-3 py-1 rounded-md text-slate-400 hover:text-white transition";
+      });
+
+      el.btnRunStats.addEventListener("click", run30TrialBenchmark);
+
+      // Hover tooltips
+      attachHoverTooltip(el.psoCanvas, el.psoTooltip);
+      attachHoverTooltip(el.hhoCanvas, el.hhoTooltip);
+
+      // Resize handler
+      window.addEventListener("resize", () => {
+        drawPSO();
+        drawHHO();
+        drawConvergenceChart();
+      });
+
+      // Start with Rastrigin (visually great for PSO vs HHO comparison)
+      selectBenchmark("rastrigin");
+      requestAnimationFrame(animate);
+    }
+
+    window.onload = init;
+  </script>
+</body>
+</html>
